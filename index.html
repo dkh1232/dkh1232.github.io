@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>周边游 - 城市目的地随机选择</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        .mobile-container {
+            max-width: 430px;
+            margin: 0 auto;
+            position: relative;
+            min-height: 100vh;
+            padding-bottom: 100px;
+        }
+        
+        /* 地图容器 - 手机版横向滚动 */
+        .map-wrapper {
+            position: relative;
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            padding: 20px 0;
+        }
+        
+        .map-container {
+            position: relative;
+            width: 600px;
+            height: 500px;
+            background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 50%, #7dd3fc 100%);
+            border-radius: 24px;
+            margin: 0 auto;
+            flex-shrink: 0;
+            box-shadow: 0 20px 40px -10px rgba(0,0,0,0.3);
+        }
+        
+        .beijing-center {
+            position: absolute;
+            left: 200px;
+            top: 250px;
+            width: 44px;
+            height: 44px;
+            background: radial-gradient(circle, #dc2626 0%, #991b1b 100%);
+            border-radius: 50%;
+            border: 4px solid white;
+            box-shadow: 0 0 20px rgba(220, 38, 38, 0.6);
+            z-index: 10;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .beijing-label {
+            position: absolute;
+            left: 200px;
+            top: 200px;
+            transform: translateX(-50%);
+            background: #dc2626;
+            color: white;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 800;
+            white-space: nowrap;
+            z-index: 10;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        
+        .city-marker {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            z-index: 5;
+            transition: transform 0.2s;
+        }
+        
+        .city-marker:active {
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+        
+        .city-dot {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.3s;
+        }
+        
+        .city-marker.active .city-dot {
+            transform: scale(1.2);
+            box-shadow: 0 0 0 4px rgba(255,255,255,0.5), 0 8px 20px rgba(0,0,0,0.4);
+        }
+        
+        .city-label {
+            position: absolute;
+            top: 48px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.85);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+        
+        .city-marker.active .city-label {
+            opacity: 1;
+        }
+        
+        .distance-ring {
+            position: absolute;
+            border: 1px dashed rgba(59, 130, 246, 0.3);
+            border-radius: 50%;
+            left: 200px;
+            top: 250px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        
+        /* 底部固定操作栏 */
+        .action-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            max-width: 430px;
+            margin: 0 auto;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(20px);
+            border-top: 1px solid rgba(255,255,255,0.1);
+            padding: 16px 20px 32px;
+            z-index: 100;
+            display: flex;
+            gap: 12px;
+        }
+        
+        .spin-button {
+            flex: 1;
+            background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+            color: white;
+            font-weight: 800;
+            font-size: 17px;
+            padding: 16px 24px;
+            border-radius: 16px;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 8px 20px rgba(245, 158, 11, 0.4);
+            transition: transform 0.1s;
+        }
+        
+        .spin-button:active {
+            transform: scale(0.98);
+        }
+        
+        .filter-btn {
+            width: 50px;
+            height: 56px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 20px;
+        }
+        
+        .filter-btn:active {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        /* 筛选面板 */
+        .filter-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            max-width: 430px;
+            margin: 0 auto;
+            background: rgba(30, 41, 59, 0.98);
+            backdrop-filter: blur(20px);
+            border-radius: 24px 24px 0 0;
+            padding: 24px 20px 100px;
+            z-index: 200;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .filter-panel.open {
+            transform: translateY(0);
+        }
+        
+        .filter-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 199;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        
+        .filter-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        .filter-option {
+            padding: 16px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.05);
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            color: white;
+            font-weight: 500;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        
+        .filter-option.active {
+            background: rgba(245, 158, 11, 0.2);
+            border-color: #f59e0b;
+        }
+        
+        .filter-option:active {
+            background: rgba(255,255,255,0.1);
+        }
+        
+        /* 结果卡片 - 全屏模态框 */
+        .result-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 300;
+            background: #0f172a;
+            overflow-y: auto;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        
+        .result-modal.open {
+            transform: translateY(0);
+        }
+        
+        .result-header {
+            position: relative;
+            height: 45vh;
+            min-height: 350px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            padding: 24px;
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+        }
+        
+        .result-header::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.6) 100%);
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 40px;
+            height: 40px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 24px;
+            border: none;
+            z-index: 10;
+        }
+        
+        .city-emoji-large {
+            font-size: 100px;
+            line-height: 1;
+            margin-bottom: 16px;
+            position: relative;
+            z-index: 1;
+            text-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        
+        .result-content {
+            padding: 24px;
+            background: #0f172a;
+            min-height: 60vh;
+        }
+        
+        .info-card {
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        
+        .day-card {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%);
+            border-left: 4px solid #3b82f6;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+        
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-right: 8px;
+            background: rgba(255,255,255,0.15);
+            color: white;
+        }
+        
+        .tag.yellow { background: rgba(245, 158, 11, 0.3); color: #fbbf24; }
+        .tag.blue { background: rgba(59, 130, 246, 0.3); color: #60a5fa; }
+        .tag.green { background: rgba(16, 185, 129, 0.3); color: #34d399; }
+        
+        .stat-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin: 20px 0;
+        }
+        
+        .stat-item {
+            text-align: center;
+            padding: 16px 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+        }
+        
+        .stat-value {
+            font-size: 20px;
+            font-weight: 800;
+            color: white;
+            margin-bottom: 4px;
+        }
+        
+        .stat-label {
+            font-size: 11px;
+            color: rgba(255,255,255,0.5);
+        }
+        
+        .highlight-list {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .highlight-list li {
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            color: rgba(255,255,255,0.9);
+            font-size: 15px;
+        }
+        
+        .highlight-list li:last-child {
+            border-bottom: none;
+        }
+        
+        .highlight-list li::before {
+            content: '★';
+            color: #fbbf24;
+            font-weight: bold;
+        }
+        
+        /* 城市列表横向滚动 */
+        .city-scroll {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding: 16px 20px;
+            -webkit-overflow-scrolling: touch;
+            scroll-snap-type: x mandatory;
+        }
+        
+        .city-chip {
+            flex-shrink: 0;
+            scroll-snap-align: start;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 16px;
+            padding: 16px;
+            min-width: 140px;
+            text-align: center;
+            color: white;
+        }
+        
+        .city-chip:active {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .city-chip .emoji {
+            font-size: 40px;
+            margin-bottom: 8px;
+        }
+        
+        .city-chip .name {
+            font-weight: 700;
+            font-size: 16px;
+            margin-bottom: 4px;
+        }
+        
+        .city-chip .dist {
+            font-size: 12px;
+            opacity: 0.7;
+        }
+        
+        /* 顶部标题 */
+        .header {
+            padding: 24px 20px 16px;
+            text-align: center;
+            color: white;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 900;
+            margin-bottom: 8px;
+            letter-spacing: -0.5px;
+        }
+        
+        .header p {
+            font-size: 14px;
+            opacity: 0.8;
+            line-height: 1.5;
+        }
+        
+        /* 地图提示 */
+        .map-hint {
+            text-align: center;
+            color: rgba(255,255,255,0.5);
+            font-size: 12px;
+            margin-top: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        
+        /* 加载动画 */
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        /* 随机选择动画遮罩 */
+        .random-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            z-index: 400;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+        
+        .random-overlay.active {
+            display: flex;
+        }
+        
+        .random-emoji {
+            font-size: 80px;
+            animation: bounce 0.5s infinite alternate;
+        }
+        
+        @keyframes bounce {
+            from { transform: scale(1); }
+            to { transform: scale(1.2); }
+        }
+        
+        .random-text {
+            color: white;
+            font-size: 24px;
+            font-weight: 800;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="mobile-container">
+        <!-- 头部 -->
+        <div class="header">
+            <div class="inline-block px-3 py-1 rounded-full bg-white/10 text-xs font-medium mb-3">
+                🚗 2-3日短途游
+            </div>
+            <h1>周边城市漫游</h1>
+            <p>随机选择下一个周末目的地<br>发现北京周边精彩城市</p>
+        </div>
+        
+        <!-- 统计 -->
+        <div class="stat-row px-5">
+            <div class="stat-item">
+                <div class="stat-value">12</div>
+                <div class="stat-label">精选城市</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value">1-4h</div>
+                <div class="stat-label">车程/高铁</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value">2-3天</div>
+                <div class="stat-label">完美周末</div>
+            </div>
+        </div>
+        
+        <!-- 地图区域 -->
+        <div class="map-wrapper">
+            <div class="map-container" id="map">
+                <!-- 距离圈 -->
+                <div class="distance-ring" style="width: 100px; height: 100px;"></div>
+                <div class="distance-ring" style="width: 200px; height: 200px;"></div>
+                <div class="distance-ring" style="width: 300px; height: 300px;"></div>
+                
+                <!-- 北京中心 -->
+                <div class="beijing-center"></div>
+                <div class="beijing-label">北京</div>
+                
+                <!-- 城市标记将由JS生成 -->
+            </div>
+        </div>
+        <div class="map-hint">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+            左右滑动查看地图
+        </div>
+        
+        <!-- 快速选择城市列表 -->
+        <div class="mt-6">
+            <div class="px-5 mb-3 text-white/60 text-sm font-medium">热门目的地</div>
+            <div class="city-scroll" id="city-list">
+                <!-- 城市卡片由JS生成 -->
+            </div>
+        </div>
+        
+        <!-- 底部操作栏 -->
+        <div class="action-bar">
+            <button class="filter-btn" onclick="toggleFilter()">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <path d="M3 6h18M6 12h12M9 18h6"/>
+                </svg>
+            </button>
+            <button class="spin-button" onclick="startRandom()">
+                <svg class="spinner" id="spin-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none;">
+                    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span id="spin-text">🎲 随机选择城市</span>
+            </button>
+        </div>
+    </div>
+    
+    <!-- 筛选面板遮罩 -->
+    <div class="filter-overlay" id="filter-overlay" onclick="toggleFilter()"></div>
+    
+    <!-- 筛选面板 -->
+    <div class="filter-panel" id="filter-panel">
+        <div class="flex justify-between items-center mb-6">
+            <h3 class="text-white font-bold text-lg">筛选目的地</h3>
+            <button onclick="toggleFilter()" class="text-white/60 text-2xl">&times;</button>
+        </div>
+        
+        <div class="filter-option active" data-filter="all" onclick="setFilter('all')">
+            <span>全部城市</span>
+            <span class="w-6 h-6 rounded-full bg-amber-500 flex items-center justify-center text-white text-sm">✓</span>
+        </div>
+        <div class="filter-option" data-filter="2day" onclick="setFilter('2day')">
+            <span>适合2日游（周末）</span>
+            <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-transparent text-sm">✓</span>
+        </div>
+        <div class="filter-option" data-filter="3day" onclick="setFilter('3day')">
+            <span>适合3日游（小长假）</span>
+            <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-transparent text-sm">✓</span>
+        </div>
+        <div class="filter-option" data-filter="seaside" onclick="setFilter('seaside')">
+            <span>海滨城市</span>
+            <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-transparent text-sm">✓</span>
+        </div>
+        <div class="filter-option" data-filter="nature" onclick="setFilter('nature')">
+            <span>自然风光</span>
+            <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-transparent text-sm">✓</span>
+        </div>
+        <div class="filter-option" data-filter="culture" onclick="setFilter('culture')">
+            <span>人文历史</span>
+            <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-transparent text-sm">✓</span>
+        </div>
+    </div>
+    
+    <!-- 随机选择动画 -->
+    <div class="random-overlay" id="random-overlay">
+        <div class="random-emoji" id="random-emoji">🎲</div>
+        <div class="random-text" id="random-text">正在选择...</div>
+    </div>
+    
+    <!-- 结果详情页 -->
+    <div class="result-modal" id="result-modal">
+        <div class="result-header" id="result-header">
+            <button class="close-btn" onclick="closeResult()">&times;</button>
+            <div class="city-emoji-large" id="modal-emoji">🏛️</div>
+            <div class="relative z-10">
+                <div class="flex gap-2 mb-3" id="modal-tags">
+                    <span class="tag yellow">2日游</span>
+                </div>
+                <h2 class="text-3xl font-black text-white mb-2" id="modal-name">天津</h2>
+                <p class="text-white/80 text-sm" id="modal-subtitle">万国建筑博览会 · 120km · 自驾1.5h</p>
+            </div>
+        </div>
+        
+        <div class="result-content">
+            <!-- 简介 -->
+            <div class="info-card">
+                <p class="text-white/80 text-sm leading-relaxed" id="modal-desc">
+                    距离北京最近的直辖市，拥有独特的租界建筑群和丰富的津味文化。适合周末短途，品尝地道美食，乘坐海河游船。
+                </p>
+            </div>
+            
+            <!-- 关键信息 -->
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div class="info-card text-center py-4">
+                    <div class="text-2xl font-bold text-white mb-1" id="modal-best">春秋</div>
+                    <div class="text-xs text-white/50">最佳季节</div>
+                </div>
+                <div class="info-card text-center py-4">
+                    <div class="text-2xl font-bold text-white mb-1" id="modal-budget">¥400</div>
+                    <div class="text-xs text-white/50">人均预算</div>
+                </div>
+            </div>
+            
+            <!-- 行程 -->
+            <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2">
+                <span class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-sm">📅</span>
+                推荐行程
+            </h3>
+            <div id="modal-itinerary">
+                <!-- 行程内容由JS生成 -->
+            </div>
+            
+            <!-- 亮点 -->
+            <h3 class="text-white font-bold text-lg mb-4 mt-6 flex items-center gap-2">
+                <span class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 text-sm">⭐</span>
+                必体验亮点
+            </h3>
+            <ul class="highlight-list" id="modal-highlights">
+                <!-- 亮点由JS生成 -->
+            </ul>
+            
+            <!-- 交通 -->
+            <h3 class="text-white font-bold text-lg mb-4 mt-6 flex items-center gap-2">
+                <span class="w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-sm">🚗</span>
+                交通指南
+            </h3>
+            <div class="info-card space-y-3">
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-white/60">自驾</span>
+                    <span class="text-white font-medium" id="modal-car">京津高速约1.5小时</span>
+                </div>
+                <div class="h-px bg-white/10"></div>
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-white/60">高铁</span>
+                    <span class="text-white font-medium" id="modal-train">京津城际30分钟直达</span>
+                </div>
+            </div>
+            
+            <!-- 底部按钮 -->
+            <div class="h-24"></div>
+        </div>
+        
+        <!-- 结果页底部按钮 -->
+        <div class="action-bar" style="background: #1e293b;">
+            <button class="spin-button" onclick="startRandom()" style="background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);">
+                <span>🎲 换一个城市</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 城市数据
+        const cities = [
+            {
+                id: 1, name: "天津", emoji: "🏙️", distance: 120, driveTime: "1.5h", trainTime: "30min",
+                duration: "2day", category: "culture", budget: "¥400-600", bestTime: "春秋",
+                x: 380, y: 380, color: "#3b82f6",
+                subtitle: "万国建筑博览会 · 海河风光",
+                desc: "距离北京最近的直辖市，拥有独特的租界建筑群和丰富的津味文化。适合周末短途，品尝地道美食，乘坐海河游船。",
+                itinerary: [
+                    { day: "Day 1", title: "欧式风情游", spots: "五大道 → 意式风情区 → 海河游船 → 天津之眼" },
+                    { day: "Day 2", title: "文化美食游", spots: "古文化街 → 南市食品街 → 瓷房子 → 解放北路" }
+                ],
+                highlights: ["五大道骑行赏万国建筑", "乘坐天津之眼摩天轮", "品尝狗不理包子、煎饼果子", "听一场地道相声"],
+                transport: { car: "京津高速约1.5小时", train: "京津城际30分钟直达" }
+            },
+            {
+                id: 2, name: "秦皇岛", emoji: "🏖️", distance: 280, driveTime: "3.5h", trainTime: "2h",
+                duration: "3day", category: "seaside", budget: "¥600-800", bestTime: "6-9月",
+                x: 480, y: 420, color: "#06b6d4",
+                subtitle: "渤海明珠 · 避暑胜地",
+                desc: "中国著名的海滨度假城市，拥有北戴河、山海关等知名景点。夏季避暑首选，可结合历史文化与海滨休闲。",
+                itinerary: [
+                    { day: "Day 1", title: "海滨休闲", spots: "鸽子窝日出 → 老虎石海滩 → 碧螺塔酒吧公园" },
+                    { day: "Day 2", title: "长城文化", spots: "山海关 → 老龙头 → 孟姜女庙" },
+                    { day: "Day 3", title: "深度体验", spots: "阿那亚社区 → 孤独图书馆 → 黄金海岸" }
+                ],
+                highlights: ["鸽子窝公园观海上日出", "天下第一关感受长城文化", "阿那亚打卡网红建筑", "品尝新鲜海鲜大餐"],
+                transport: { car: "京哈高速约3.5小时", train: "高铁约2小时到秦皇岛站" }
+            },
+            {
+                id: 3, name: "承德", emoji: "🏛️", distance: 230, driveTime: "3h", trainTime: "1h",
+                duration: "2day", category: "culture", budget: "¥500-700", bestTime: "夏秋",
+                x: 320, y: 120, color: "#8b5cf6",
+                subtitle: "皇家园林 · 避暑胜地",
+                desc: "清代皇家避暑胜地，世界文化遗产承德避暑山庄所在地。适合2日游，感受皇家园林气派与外八庙宗教文化。",
+                itinerary: [
+                    { day: "Day 1", title: "避暑山庄", spots: "避暑山庄（湖区、山区） → 观看鼎盛王朝演出" },
+                    { day: "Day 2", title: "外八庙", spots: "普陀宗乘之庙 → 须弥福寿之庙 → 普宁寺 → 棒槌山" }
+                ],
+                highlights: ["游览世界最大皇家园林", "参观小布达拉宫", "观看《鼎盛王朝》实景演出", "品尝承德凉粉"],
+                transport: { car: "京承高速约3小时", train: "高铁约1小时到承德南站" }
+            },
+            {
+                id: 4, name: "张家口", emoji: "🌾", distance: 180, driveTime: "2.5h", trainTime: "50min",
+                duration: "3day", category: "nature", budget: "¥500-800", bestTime: "7-9月",
+                x: 180, y: 150, color: "#10b981",
+                subtitle: "草原天路 · 冬奥之城",
+                desc: "冬奥举办地，夏季草原避暑胜地。草原天路被誉为中国66号公路，适合3日深度自驾。",
+                itinerary: [
+                    { day: "Day 1", title: "草原天路", spots: "野狐岭 → 草原天路西线 → 鸡冠山" },
+                    { day: "Day 2", title: "坝上草原", spots: "中都草原 → 骑马体验 → 篝火晚会" },
+                    { day: "Day 3", title: "冬奥遗迹", spots: "崇礼雪场徒步 → 太子城遗址" }
+                ],
+                highlights: ["自驾草原天路看风车阵", "坝上草原骑马篝火", "体验冬奥场馆夏季项目", "品尝莜面、手把肉"],
+                transport: { car: "京藏高速约2.5小时", train: "京张高铁50分钟到太子城" }
+            },
+            {
+                id: 5, name: "保定", emoji: "🏯", distance: 150, driveTime: "2h", trainTime: "40min",
+                duration: "2day", category: "culture", budget: "¥400-600", bestTime: "春秋",
+                x: 140, y: 320, color: "#f59e0b",
+                subtitle: "直隶总督 · 历史名城",
+                desc: "历史文化名城，拥有直隶总督署、古莲花池等古迹。适合2日游，了解清代衙署文化。",
+                itinerary: [
+                    { day: "Day 1", title: "古城文化", spots: "直隶总督署 → 古莲花池 → 保定军校纪念馆" },
+                    { day: "Day 2", title: "白洋淀", spots: "白洋淀乘船 → 荷花大观园 → 嘎子印象" }
+                ],
+                highlights: ["参观唯一完整清代省级衙署", "古莲花池赏北方园林", "白洋淀乘船游芦苇荡", "品尝驴肉火烧"],
+                transport: { car: "京港澳高速约2小时", train: "高铁40分钟到保定东站" }
+            },
+            {
+                id: 6, name: "北戴河", emoji: "🌊", distance: 280, driveTime: "3.5h", trainTime: "2h",
+                duration: "2day", category: "seaside", budget: "¥600-1000", bestTime: "6-9月",
+                x: 490, y: 400, color: "#0ea5e9",
+                subtitle: "夏都 · 领导度假地",
+                desc: "中国最著名的避暑胜地。沙滩细腻，气候宜人，适合2日海滨度假。",
+                itinerary: [
+                    { day: "Day 1", title: "海滨风光", spots: "鸽子窝日出 → 老虎石公园 → 碧螺塔夜场" },
+                    { day: "Day 2", title: "休闲购物", spots: "联峰山公园 → 石塘路市场 → 刘庄夜市" }
+                ],
+                highlights: ["鸽子窝看最美海上日出", "老虎石海滩戏水", "碧螺塔夜场篝火晚会", "石塘路买新鲜海鲜"],
+                transport: { car: "京哈高速约3.5小时", train: "高铁到北戴河站" }
+            },
+            {
+                id: 7, name: "唐山", emoji: "🏭", distance: 180, driveTime: "2h", trainTime: "1h",
+                duration: "2day", category: "culture", budget: "¥400-600", bestTime: "春秋",
+                x: 450, y: 350, color: "#64748b",
+                subtitle: "凤凰城 · 工业遗产",
+                desc: "近代工业摇篮，拥有开滦煤矿、地震遗址等工业遗产。适合2日游了解近代工业史。",
+                itinerary: [
+                    { day: "Day 1", title: "工业遗产", spots: "开滦矿山公园 → 地震遗址公园 → 南湖公园" },
+                    { day: "Day 2", title: "文化体验", spots: "唐山博物馆 → 培仁历史文化街 → 河头老街" }
+                ],
+                highlights: ["下井体验开滦煤矿", "参观地震遗址纪念馆", "南湖公园看灯光秀", "品尝唐山麻糖"],
+                transport: { car: "京哈高速约2小时", train: "高铁1小时到唐山站" }
+            },
+            {
+                id: 8, name: "廊坊", emoji: "🎢", distance: 60, driveTime: "1h", trainTime: "20min",
+                duration: "2day", category: "culture", budget: "¥300-500", bestTime: "四季",
+                x: 340, y: 300, color: "#ec4899",
+                subtitle: "京津走廊 · 休闲之城",
+                desc: "京津之间的花园城市，拥有红楼梦主题景区、温泉度假村。适合周末短途。",
+                itinerary: [
+                    { day: "Day 1", title: "主题游玩", spots: "只有红楼梦·戏剧幻城 → 水云间文化商街" },
+                    { day: "Day 2", title: "休闲度假", spots: "茗汤温泉度假村 → 霸州温泉" }
+                ],
+                highlights: ["沉浸体验只有红楼梦戏剧", "茗汤温泉放松", "品尝香河肉饼", "逛水云间商街"],
+                transport: { car: "京津高速约1小时", train: "高铁20分钟到廊坊站" }
+            },
+            {
+                id: 9, name: "石家庄", emoji: "🏛️", distance: 280, driveTime: "3.5h", trainTime: "1h",
+                duration: "3day", category: "culture", budget: "¥500-700", bestTime: "春秋",
+                x: 120, y: 360, color: "#8b5cf6",
+                subtitle: "燕赵大地 · 省会之城",
+                desc: "河北省会，拥有正定古城、赵州桥等历史遗迹。适合3日游结合红色教育与古城探访。",
+                itinerary: [
+                    { day: "Day 1", title: "古城探访", spots: "正定古城（隆兴寺、荣国府） → 古城墙夜景" },
+                    { day: "Day 2", title: "红色之旅", spots: "西柏坡纪念馆 → 中共中央旧址" },
+                    { day: "Day 3", title: "文化体验", spots: "赵州桥 → 河北博物院" }
+                ],
+                highlights: ["正定古城看九楼四塔", "西柏坡红色教育", "赵州桥看千年古桥", "品尝安徽板面"],
+                transport: { car: "京港澳高速约3.5小时", train: "高铁1小时到石家庄站" }
+            },
+            {
+                id: 10, name: "沧州", emoji: "🥋", distance: 200, driveTime: "2.5h", trainTime: "1h",
+                duration: "2day", category: "culture", budget: "¥300-500", bestTime: "春秋",
+                x: 420, y: 420, color: "#f97316",
+                subtitle: "武术之乡 · 杂技故里",
+                desc: "中国武术发源地，吴桥杂技闻名世界。适合2日游看杂技表演。",
+                itinerary: [
+                    { day: "Day 1", title: "杂技武术", spots: "吴桥杂技大世界 → 沧州武术院 → 铁狮子景区" },
+                    { day: "Day 2", title: "文化美食", spots: "河间府署 → 纪晓岚文化园" }
+                ],
+                highlights: ["吴桥杂技大世界看表演", "沧州武术院学两招", "看千年铁狮子", "吃正宗驴肉火烧"],
+                transport: { car: "京沪高速约2.5小时", train: "高铁1小时到沧州西站" }
+            },
+            {
+                id: 11, name: "乌兰察布", emoji: "🐎", distance: 350, driveTime: "4h", trainTime: "2h",
+                duration: "3day", category: "nature", budget: "¥600-900", bestTime: "7-9月",
+                x: 80, y: 100, color: "#10b981",
+                subtitle: "草原避暑 · 火山奇观",
+                desc: "内蒙古距离北京最近的城市，拥有辉腾锡勒草原和乌兰哈达火山群。适合3日深度游。",
+                itinerary: [
+                    { day: "Day 1", title: "火山探秘", spots: "乌兰哈达火山群 → 火山露营看星空" },
+                    { day: "Day 2", title: "草原风光", spots: "辉腾锡勒草原 → 黄花沟 → 骑马" },
+                    { day: "Day 3", title: "返程", spots: "古力脑包火山遗迹 → 集宁皮革城" }
+                ],
+                highlights: ["爬火山口看独特地貌", "辉腾锡勒草原骑马", "火山脚下露营看银河", "品尝手把肉"],
+                transport: { car: "京藏高速约4小时", train: "高铁2小时到乌兰察布站" }
+            },
+            {
+                id: 12, name: "蓟州", emoji: "⛰️", distance: 100, driveTime: "1.5h", trainTime: "30min",
+                duration: "2day", category: "nature", budget: "¥300-500", bestTime: "春秋",
+                x: 460, y: 280, color: "#84cc16",
+                subtitle: "京东第一山 · 盘山",
+                desc: "天津后花园，拥有盘山、黄崖关长城。适合2日登山休闲，距离北京最近的山地度假地。",
+                itinerary: [
+                    { day: "Day 1", title: "盘山登山", spots: "盘山风景区 → 万松寺 → 云罩寺 → 挂月峰" },
+                    { day: "Day 2", title: "长城古镇", spots: "黄崖关长城 → 八卦城 → 独乐寺" }
+                ],
+                highlights: ["爬京东第一山盘山", "黄崖关长城看八卦城", "独乐寺看千年古建", "品尝磨盘柿"],
+                transport: { car: "京平高速约1.5小时", train: "京蓟城际30分钟" }
+            }
+        ];
+
+        let currentFilter = 'all';
+        let isSpinning = false;
+
+        // 初始化
+        function init() {
+            renderMap();
+            renderCityList();
+        }
+
+        // 渲染地图标记
+        function renderMap() {
+            const map = document.getElementById('map');
+            cities.forEach(city => {
+                const marker = document.createElement('div');
+                marker.className = 'city-marker';
+                marker.id = `marker-${city.id}`;
+                marker.style.left = `${city.x}px`;
+                marker.style.top = `${city.y}px`;
+                marker.onclick = () => showCityDetail(city.id);
+                
+                marker.innerHTML = `
+                    <div class="city-dot" style="background: ${city.color};">
+                        ${city.emoji}
+                    </div>
+                    <div class="city-label">${city.name}</div>
+                `;
+                
+                map.appendChild(marker);
+            });
+        }
+
+        // 渲染城市列表
+        function renderCityList() {
+            const list = document.getElementById('city-list');
+            const filtered = getFilteredCities();
+            
+            list.innerHTML = '';
+            filtered.forEach(city => {
+                const chip = document.createElement('div');
+                chip.className = 'city-chip';
+                chip.onclick = () => showCityDetail(city.id);
+                chip.innerHTML = `
+                    <div class="emoji">${city.emoji}</div>
+                    <div class="name">${city.name}</div>
+                    <div class="dist">${city.distance}km · ${city.driveTime}</div>
+                `;
+                list.appendChild(chip);
+            });
+        }
+
+        // 获取筛选后的城市
+        function getFilteredCities() {
+            if (currentFilter === 'all') return cities;
+            if (currentFilter === 'seaside') return cities.filter(c => c.category === 'seaside');
+            if (currentFilter === 'nature') return cities.filter(c => c.category === 'nature');
+            if (currentFilter === 'culture') return cities.filter(c => c.category === 'culture');
+            if (currentFilter === '2day') return cities.filter(c => c.duration === '2day');
+            if (currentFilter === '3day') return cities.filter(c => c.duration === '3day' || c.duration === '2day');
+            return cities;
+        }
+
+        // 筛选面板
+        function toggleFilter() {
+            const panel = document.getElementById('filter-panel');
+            const overlay = document.getElementById('filter-overlay');
+            panel.classList.toggle('open');
+            overlay.classList.toggle('open');
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            
+            // 更新UI
+            document.querySelectorAll('.filter-option').forEach(opt => {
+                const isActive = opt.dataset.filter === filter;
+                opt.classList.toggle('active', isActive);
+                const check = opt.querySelector('span:last-child');
+                check.className = isActive 
+                    ? 'w-6 h-6 rounded-full bg-amber-500 flex items-center justify-center text-white text-sm'
+                    : 'w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-transparent text-sm';
+            });
+            
+            // 更新地图标记
+            cities.forEach(city => {
+                const marker = document.getElementById(`marker-${city.id}`);
+                const visible = getFilteredCities().includes(city);
+                marker.style.opacity = visible ? '1' : '0.3';
+                marker.style.pointerEvents = visible ? 'auto' : 'none';
+            });
+            
+            renderCityList();
+            toggleFilter();
+        }
+
+        // 随机选择
+        function startRandom() {
+            if (isSpinning) return;
+            isSpinning = true;
+            
+            const filtered = getFilteredCities();
+            if (filtered.length === 0) {
+                alert('该分类下暂无城市');
+                isSpinning = false;
+                return;
+            }
+            
+            // 显示动画
+            const overlay = document.getElementById('random-overlay');
+            const emoji = document.getElementById('random-emoji');
+            const text = document.getElementById('random-text');
+            const spinIcon = document.getElementById('spin-icon');
+            const spinText = document.getElementById('spin-text');
+            
+            overlay.classList.add('active');
+            spinIcon.style.display = 'block';
+            spinText.style.display = 'none';
+            
+            let count = 0;
+            const maxCount = 10;
+            const interval = setInterval(() => {
+                const randomCity = filtered[Math.floor(Math.random() * filtered.length)];
+                emoji.textContent = randomCity.emoji;
+                text.textContent = randomCity.name;
+                
+                count++;
+                if (count >= maxCount) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        overlay.classList.remove('active');
+                        spinIcon.style.display = 'none';
+                        spinText.style.display = 'inline';
+                        showCityDetail(randomCity.id);
+                        isSpinning = false;
+                    }, 500);
+                }
+            }, 100);
+        }
+
+        // 显示城市详情
+        function showCityDetail(id) {
+            const city = cities.find(c => c.id === id);
+            if (!city) return;
+            
+            // 高亮标记
+            document.querySelectorAll('.city-marker').forEach(m => m.classList.remove('active'));
+            document.getElementById(`marker-${id}`)?.classList.add('active');
+            
+            // 填充数据
+            document.getElementById('modal-emoji').textContent = city.emoji;
+            document.getElementById('modal-name').textContent = city.name;
+            document.getElementById('modal-subtitle').textContent = `${city.subtitle} · ${city.distance}km · 自驾${city.driveTime}`;
+            document.getElementById('modal-desc').textContent = city.desc;
+            document.getElementById('modal-best').textContent = city.bestTime;
+            document.getElementById('modal-budget').textContent = city.budget;
+            document.getElementById('modal-car').textContent = city.transport.car;
+            document.getElementById('modal-train').textContent = city.transport.train;
+            
+            // 标签
+            const tagsContainer = document.getElementById('modal-tags');
+            tagsContainer.innerHTML = '';
+            const durationTag = document.createElement('span');
+            durationTag.className = city.duration === '2day' ? 'tag yellow' : 'tag blue';
+            durationTag.textContent = city.duration === '2day' ? '⭐ 适合2日游' : '🌟 适合3日游';
+            tagsContainer.appendChild(durationTag);
+            
+            const catTag = document.createElement('span');
+            const catColors = { seaside: 'green', nature: 'green', culture: 'blue' };
+            catTag.className = `tag ${catColors[city.category] || 'blue'}`;
+            const catNames = { seaside: '海滨', nature: '自然', culture: '人文' };
+            catTag.textContent = catNames[city.category];
+            tagsContainer.appendChild(catTag);
+            
+            // 行程
+            const itineraryContainer = document.getElementById('modal-itinerary');
+            itineraryContainer.innerHTML = '';
+            city.itinerary.forEach(day => {
+                const dayCard = document.createElement('div');
+                dayCard.className = 'day-card';
+                dayCard.innerHTML = `
+                    <div class="text-blue-400 font-bold text-sm mb-1">${day.day} · ${day.title}</div>
+                    <div class="text-white/80 text-sm">${day.spots}</div>
+                `;
+                itineraryContainer.appendChild(dayCard);
+            });
+            
+            // 亮点
+            const highlightsContainer = document.getElementById('modal-highlights');
+            highlightsContainer.innerHTML = '';
+            city.highlights.forEach(h => {
+                const li = document.createElement('li');
+                li.textContent = h;
+                highlightsContainer.appendChild(li);
+            });
+            
+            // 显示模态框
+            document.getElementById('result-modal').classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeResult() {
+            document.getElementById('result-modal').classList.remove('open');
+            document.body.style.overflow = '';
+            document.querySelectorAll('.city-marker').forEach(m => m.classList.remove('active'));
+        }
+
+        // 初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
